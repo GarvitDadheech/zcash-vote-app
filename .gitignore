@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.pnpm-store/
+.pnpm-store-*/
 *.local
 
 # Editor directories and files
@@ -24,3 +26,6 @@ dist-ssr
 *.sw?
 
 icons/
+
+# Vendored dependencies used for hackathon optimizations.
+vendor/
