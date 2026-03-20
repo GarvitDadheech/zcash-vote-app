@@ -1,8 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { SetElectionMessage } from "./SetElectionMessage";
-import Swal from "sweetalert2";
 import {
   Card,
   CardContent,
@@ -23,7 +22,6 @@ import {
 import { Button } from "./components/ui/button";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigate } from "react-router-dom";
 
 const voteSchema = z.object({
   address: z.string(),
@@ -31,10 +29,10 @@ const voteSchema = z.object({
 });
 
 export const Delegate: React.FC<ElectionProps> = ({ election }) => {
-  const navigate = useNavigate();
   const [address, setAddress] = useState<string | undefined>();
   const [voting, setVoting] = useState(false);
   const [message, setMessage] = useState<string>("");
+  const jobChannelsRef = useRef<Channel<string>[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -61,22 +59,19 @@ export const Delegate: React.FC<ElectionProps> = ({ election }) => {
         channel.onmessage = (m) => {
           setMessage(m);
         };
-        const hash: string = await invoke("vote", {channel: channel, ...delegation});
-        await Swal.fire({
-          icon: "success",
-          title: hash,
+        const jobId: string = await invoke("enqueue_vote", {
+          channel,
+          address: delegation.address,
+          amount: delegation.amount,
         });
-        navigate("/overview");
-      } catch (e: any) {
+        jobChannelsRef.current.push(channel);
+        setMessage(`[${jobId}] QUEUED`);
+      } catch (e) {
         console.log(e);
-        await Swal.fire({
-          icon: "error",
-          title: e,
-        });
+        setMessage(String(e));
       } finally {
         setVoting(false);
       }
-      await invoke("sync");
     })();
   };
 
@@ -143,6 +138,11 @@ export const Delegate: React.FC<ElectionProps> = ({ election }) => {
           </Card>
         </form>
       </Form>
+
+      {message && (
+        <div className="w-md mt-2 text-xs text-gray-600 break-all">{message}</div>
+      )}
+
       {voting && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
         <div>{message}&nbsp;</div>

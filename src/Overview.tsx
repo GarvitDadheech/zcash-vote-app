@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SetElectionMessage } from "./SetElectionMessage";
 import {
   Card,
@@ -27,6 +27,7 @@ export const Overview: React.FC<ElectionProps> = ({ election }) => {
   const [balance, setBalance] = useState<number | undefined>();
   const [id, setId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const warmedRef = useRef(false);
 
   useEffect(() => {
     (async () => {
@@ -37,13 +38,24 @@ export const Overview: React.FC<ElectionProps> = ({ election }) => {
           setMessage(m);
         };
         await invoke("sync", { channel: syncChannel });
-      } catch {
+      } catch (e) {
+        console.log(e);
       } finally {
         setBusy(false);
       }
 
       const height: number | null = await invoke("get_sync_height", {});
       setHeight(height);
+
+      // Warm merkle-layer cache only after we know blocks were downloaded (`height` set).
+      // Do not set warmedRef before this — otherwise first visit without data skips warmup
+      // forever even after the user clicks Synchronize.
+      if (height !== null && !warmedRef.current) {
+        warmedRef.current = true;
+        void invoke("compute_roots", {}).catch((e) => {
+          console.log("compute_roots warmup failed:", e);
+        });
+      }
 
       const balance: number = await invoke("get_available_balance", {});
       setBalance(balance / 100000);
@@ -68,13 +80,19 @@ export const Overview: React.FC<ElectionProps> = ({ election }) => {
           setMessage(m);
         };
         await invoke("sync", { channel: syncChannel });
+
+        // Always warm after a fresh download+sync (new `height` / trees).
+        void invoke("compute_roots", {}).catch((e) => {
+          console.log("compute_roots warmup failed:", e);
+        });
+        warmedRef.current = true;
+
         const balance: number = await invoke("get_available_balance", {});
         setBalance(balance / 100000);
-      } catch (e: any) {
-        await invoke("reset");
+      } catch (e) {
         await Swal.fire({
           icon: "error",
-          title: e,
+          title: String(e),
         });
       }
     })();

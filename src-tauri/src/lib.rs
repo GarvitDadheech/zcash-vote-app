@@ -45,9 +45,35 @@ pub fn run() {
             vote::get_sync_height,
             vote::get_available_balance,
             vote::vote,
+            vote::enqueue_vote,
             vote::fetch_votes,
             trees::compute_roots,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use orchard::vote::calculate_merkle_paths;
+    use pasta_curves::Fp;
+
+    #[test]
+    fn merkle_path_output_is_stable_across_calls() {
+        // This test exercises the vendored Orchard caching added in:
+        // `vendor/orchard/src/vote/path.rs`.
+        let hashes: Vec<Fp> = (0u64..64u64).map(Fp::from).collect();
+        let positions = [0u32, 1u32, 2u32, 10u32];
+
+        let (root_1, paths_1) = calculate_merkle_paths(0, &positions, &hashes);
+        let (root_2, paths_2) = calculate_merkle_paths(0, &positions, &hashes);
+
+        assert_eq!(root_1, root_2);
+        assert_eq!(paths_1.len(), paths_2.len());
+        for (a, b) in paths_1.iter().zip(paths_2.iter()) {
+            assert_eq!(a.value, b.value);
+            assert_eq!(a.position, b.position);
+            assert_eq!(a.path, b.path);
+        }
+    }
 }
